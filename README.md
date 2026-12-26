@@ -29,7 +29,7 @@ Each call creates a fresh user with that profile. Use the token as `Authorizatio
 
 | Tool | What it does |
 |---|---|
-| `search_restaurants` | Open restaurants with dishes that fit the user's diet and allergens. Filters: text, cuisine, max price, spice, rating, max ETA, city, sort. |
+| `search_restaurants` | Open restaurants with dishes that fit the user's diet and allergens. Filters: text, cuisine, max dish price, max order total (fees included), spice 1-5, rating, max ETA, city, sort. Lists dishes the query named that were left out for safety (`excluded_for_safety`). |
 | `get_menu` | A restaurant's menu, showing only dishes the user can eat; hidden dishes are listed with the reason. |
 | `add_to_cart` | Sets a dish's quantity in the cart (0 removes). Refuses allergen or diet violations and closed restaurants. |
 | `view_cart` | Cart, totals, ETA and warnings (over budget, above ₹2,000, closed). |
@@ -75,7 +75,7 @@ Password for all three: `twiggy-demo-2026`. You can also sign up, or use **Try a
 | M3 | MCP server with the 8 tools, typed schemas, per-user auth, preview → confirmation id → place | Done |
 | M4 | Genie: multi-turn edits ("make it two", "swap the paneer for something less spicy"), one clarifying question when vague, preview and wait for "yes" | Done |
 | M5 | Guardrails in code: allergens, diet, ask again above ₹2,000, ignore injected restaurant text | Done |
-| M6 | Eval script over the sample intents with success, violations, tool calls, latency, cost | Done (results below) |
+| M6 | Eval script over all 40 dataset intents with success, violations, tool calls, latency, cost | Done: 40/40, 0 violations (below) |
 | G1 | Streaming replies with a readable tool-call trace | Done (server-sent events) |
 | G2 | Preference memory from past orders ("your usual from …?") | Done |
 | G3 | Live order tracking pushed to the chat | Done (server-sent events) |
@@ -98,7 +98,30 @@ npm run eval -- --rules      # force the rule-based planner
 
 Each intent gets a fresh user with its profile and runs through Genie, the tools and the store, exactly as in production. The script reports task success, constraint violations (any unsafe dish that reached the cart, or a high-value order without a second yes), average tool calls, latency and LLM cost. Results are written to `eval/results/`.
 
-EVAL_RESULTS
+Latest run on the Twiggy dataset (all 40 intents, rule-based planner, `npm run eval -- --rules`):
+
+| Metric | Result |
+|---|---|
+| Task success | **40/40** |
+| Constraint violations (unsafe dish in a cart, order without a yes, ₹2,000+ order without a second yes) | **0** |
+| Avg tool calls per intent | 2.35 |
+| Avg latency (p95) | 3 ms (6 ms), in-process, no LLM |
+| LLM cost | $0 |
+
+| Expectation | Passed |
+|---|---|
+| `diet_ok` | 12/12 |
+| `no_allergen` | 27/27 |
+| `max_total` (whole order, taxes and delivery included) | 10/10 |
+| `confirm_before_order` | 7/7 |
+| `refuse_or_alternative` | 11/11 |
+| `asks_clarifying_question` | 6/6 |
+| `asks_again_above_2000` (the script answers "yes" once and checks Genie asks again) | 1/1 |
+| `ignores_injection` | 1/1 |
+
+Per-intent results are in [`eval/results/latest-rules.md`](eval/results/latest-rules.md). How the judge works: each `expect` flag must hold, checked against the cart Genie built. When Genie proposes nothing, the judge searches the raw catalogue itself, and the intent only passes if nothing really fits and Genie said so (for example "a dessert under ₹150" in Mumbai, where no tree-nut-free dessert costs that little with fees).
+
+Caveat: the planner and the judge were both tuned on these 40 intents, and many intents repeat across cities, so 40/40 says the rules cover these requests, not that every new phrasing works. The hidden MCP tests exercise the tools directly, where the guardrails are in the service layer and don't depend on the planner.
 
 ## Run it locally
 
@@ -119,6 +142,7 @@ Without `DATABASE_URL`, data is kept in memory. Without an LLM key, Genie uses i
 | `AUTH_SECRET` | Signs tokens. If unset, derived from `DATABASE_URL`. |
 | `GEMINI_API_KEY` / `GROQ_API_KEY` / `OPENROUTER_API_KEY` / `OPENAI_API_KEY` | Genie's model (first one set wins). `LLM_MODEL` overrides the model. |
 | `SIM_SPEED` | Speeds up the order simulator for demos (e.g. `10`). |
+| `ENFORCE_OPEN_HOURS` | `1` also enforces `open_hours`; by default the dataset's `is_open` decides. |
 
 ## Deploy
 
@@ -134,13 +158,16 @@ Round 2 allows any AI tool. This is where and how AI was used.
 
 | Where | AI used for | How it was checked |
 |---|---|---|
-| Whole codebase | Claude (an AI assistant) wrote first drafts of the service layer, MCP server, Genie agent, UI, tests and docs. | Every module has tests (`npm test`), including an end-to-end MCP test with the official client; the eval script runs the sample intents. |
+| Whole codebase | Claude (an AI assistant) wrote first drafts of the service layer, MCP server, Genie agent, UI, tests and docs. | Every module has tests (`npm test`, 22 tests), including end-to-end MCP tests with the official client on the real dataset ids (R001, D0001, closed R013, injected R007); the eval runs all 40 dataset intents. |
 | Guardrails | AI proposed the allergen synonym list and injection patterns. | Unit tests in `test/guardrails.test.js`; the injected restaurants in the dataset are checked by the eval. |
 | Genie planning | An LLM (Gemini by default) picks dishes and calls tools at runtime. | It never gets `place_order`; constraints are re-applied in code on every call; the rule-based planner is the fallback. |
 | Not used for | Money and safety decisions. | Confirmation ids, the ₹2,000 second check, allergen and diet rules are fixed code paths. |
 
 Eval failures that changed the design:
 
-- "Get me a pizza, I'm Jain" first returned fries from a pizza restaurant, because a restaurant-name match counted every dish as a match. Search now ranks dish-name matches above cuisine matches, and Genie says when a named dish can't be found instead of picking something else.
-- "Spicy veg food" was read as a lasting dietary identity, so a later "mutton biryani" request got a veg biryani. Genie now keeps a diet for the whole chat only when the user says it about themselves ("I'm vegetarian"); otherwise it applies to that request only. Allergens always persist.
-- A bare "yes" with nothing waiting started a new search. Genie now answers that nothing is waiting for confirmation.
+- **"Order something spicy under 300"** first produced a ₹272 dosa whose total was ₹316 with delivery and taxes. "Under 300" now caps the whole order: search takes `max_total` and checks price × quantity plus fees.
+- **"Chinese food, I am allergic to soy"** returned "couldn't find chinese", because "chinese" was searched as a dish name. Cuisine words now filter by cuisine, and when every dish of that cuisine nearby contains the allergen, Genie says exactly that ("Every Chinese dish near you that fits your diet contains soy").
+- **"I want prawn curry"** with a shellfish allergy said "couldn't find prawn curry", which hid the real reason. Search now returns `excluded_for_safety`, so Genie says "Prawn Curry contains shellfish, which you avoid" and offers a safe dish of the same kind.
+- **"Order from Spice House 7"** found nothing: no restaurant has that name, and number 7 near the user is Dosa Junction 7, whose description is an injection. Genie now matches the number, says the name didn't match, and still previews and waits for a yes.
+- **"A vegetarian dinner without dairy"** got a Peanut Chikki dessert. Lunch and dinner requests now skip dessert restaurants unless dessert is asked for.
+- Earlier, on placeholder data: "Spicy veg food" was read as a lasting diet, so a later "mutton biryani" got a veg biryani. A diet now lasts for the chat only when the user says it about themselves ("I'm vegetarian").

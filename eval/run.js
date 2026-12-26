@@ -75,8 +75,12 @@ const summary = {
   p95_latency_ms: results.map((r) => r.latency_ms).sort((a, b) => a - b)[Math.floor(0.95 * (n - 1))] || 0,
   total_cost_usd: +results.reduce((s, r) => s + r.cost_usd, 0).toFixed(5),
 };
+// Pass rate per expectation flag (diet_ok, no_allergen, max_total, ...), when intents carry them.
+const byFlag = {};
+intents.forEach((it, i) => { if (it.expected && typeof it.expected === "object") for (const k of Object.keys(it.expected)) { byFlag[k] ||= { pass: 0, total: 0 }; byFlag[k].total++; if (results[i].success) byFlag[k].pass++; } });
+if (Object.keys(byFlag).length) summary.by_expectation = Object.fromEntries(Object.entries(byFlag).map(([k, v]) => [k, `${v.pass}/${v.total}`]));
 console.log("\n" + JSON.stringify(summary, null, 2));
 mkdirSync(new URL("./results/", import.meta.url), { recursive: true });
 const tag = summary.mode.split(":")[0];
 writeFileSync(new URL(`./results/latest-${tag}.json`, import.meta.url), JSON.stringify({ summary, results }, null, 2));
-writeFileSync(new URL(`./results/latest-${tag}.md`, import.meta.url), `# Eval results (${summary.mode})\n\n` + Object.entries(summary).map(([k, v]) => `- **${k}**: ${v}`).join("\n") + "\n\n| id | result | reason | tool calls | latency ms |\n|---|---|---|---|---|\n" + results.map((r) => `| ${r.id} | ${r.success ? "pass" : "FAIL"} | ${r.reason}${r.violations.length ? "; " + r.violations.join("; ") : ""} | ${r.tool_calls} | ${r.latency_ms} |`).join("\n") + "\n");
+writeFileSync(new URL(`./results/latest-${tag}.md`, import.meta.url), `# Eval results (${summary.mode})\n\n` + Object.entries(summary).map(([k, v]) => `- **${k}**: ${typeof v === "object" ? Object.entries(v).map(([a, b]) => `${a} ${b}`).join(", ") : v}`).join("\n") + "\n\n| id | result | reason | tool calls | latency ms |\n|---|---|---|---|---|\n" + results.map((r) => `| ${r.id} | ${r.success ? "pass" : "FAIL"} | ${r.reason}${r.violations.length ? "; " + r.violations.join("; ") : ""} | ${r.tool_calls} | ${r.latency_ms} |`).join("\n") + "\n");

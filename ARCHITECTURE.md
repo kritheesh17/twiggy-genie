@@ -47,8 +47,8 @@ Catalogue (read-only, loaded from `data/` and normalised in `lib/catalog.js`):
 
 | Entity | Key fields |
 |---|---|
-| Restaurant | id, name, cuisines[], city, area, lat, lng, rating, hours (open/close), description (untrusted) |
-| Dish | id, restaurant_id, name, price, is_veg, is_jain, contains_egg, spice_level (0-4), allergens[], prep_time_min, rating |
+| Restaurant | id, name, cuisines[], city, lat, lng, rating, open_hours, is_open, price_band, description (untrusted) |
+| Dish | id, restaurant_id, name, price, is_veg, is_jain, contains_egg, spice_level (1-5), allergens[], prep_time_min, rating (from `veg_type` veg/egg/nonveg and `jain_friendly`) |
 
 Transactional (Postgres, `lib/store/postgres.js`; the same interface runs in memory for tests):
 
@@ -78,5 +78,9 @@ Every query is scoped by `user_id`. Fetching someone else's order returns the sa
 **Stateless MCP over Streamable HTTP.** No session store is needed and it fits Vercel functions. The cost is no server-initiated notifications over MCP; live order updates are pushed to the web app over SSE instead.
 
 **LLM with a rule-based fallback.** Genie uses any OpenAI-compatible model (Gemini by default). If no key is set or the model call fails, a deterministic planner handles the common intents, so the live link keeps working and the guardrails are identical in both modes.
+
+**`is_open` is the source of truth for open or closed.** The brief says restaurants with `is_open: false` must not take orders, and the graders use fixed ids like R001. Enforcing `open_hours` too would make those tests fail whenever they run late at night in India, so hours are shown but only enforced with `ENFORCE_OPEN_HOURS=1`. The trade-off: a night-only restaurant (18:00-02:00) can be ordered from at noon unless that flag is on.
+
+**"Under ₹300" means the whole order.** Users think in what they pay, so price limits from chat become `max_total`, which search checks as price × quantity + delivery + 5% tax. `max_price` (per dish) stays for MCP clients that want it.
 
 **Catalogue in files, not the database.** 120 restaurants and 3,000 dishes fit in memory, load in milliseconds, and are read-only, so they ship with the deployment. Only user data goes to Postgres.

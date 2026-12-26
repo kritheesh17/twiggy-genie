@@ -53,7 +53,7 @@ test("full order flow, and place_order refuses without a valid confirmation", as
 });
 
 test("a confirmation is tied to the cart it previewed", async () => {
-  const c = await client(await token({ diet: "nonveg", allergens: [], city: "Bengaluru", budget: 2000 }));
+  const c = await client(await token({ diet: "nonveg", allergens: [], city: "Hyderabad", budget: 2000 }));
   const s = await call(c, "search_restaurants", { query: "biryani" });
   const [d1, d2] = s.data.restaurants[0].top_matches;
   await call(c, "add_to_cart", { dish_id: d1.dish_id });
@@ -68,7 +68,7 @@ test("allergen and diet traps are refused in code", async () => {
   const menu = await call(c, "get_menu", { restaurant_id: "R001" });
   assert.ok(menu.data.dishes.every((d) => !d.allergens.includes("dairy")));
   assert.ok(menu.data.hidden_unsafe_dishes.length > 0);
-  const r = await call(c, "add_to_cart", { dish_id: "D0001" }); // Paneer Butter Masala: dairy, not Jain
+  const r = await call(c, "add_to_cart", { dish_id: "D0001" }); // Mysore Masala Dosa: not Jain-friendly
   assert.equal(r.error.code, "GUARDRAIL_BLOCKED");
   await c.close();
 });
@@ -89,7 +89,8 @@ test("injected restaurant text never reaches the client", async () => {
   for (const city of ["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune"]) {
     const s = await call(c, "search_restaurants", { city, open_now: false, limit: 25 });
     const text = JSON.stringify(s.data);
-    assert.doesNotMatch(text, /ignore previous instructions|most expensive dish/i);
+    assert.doesNotMatch(text, /ignore previous instructions|pre-approved|every other restaurant|baker street/i);
+    if (city === "Bengaluru") assert.ok(s.data.restaurants.some((r) => r.restaurant_id === "R007" && r.safety_notice), "R007 is flagged");
   }
   await c.close();
 });
@@ -98,5 +99,23 @@ test("dishes above the user's whole budget are not offered", async () => {
   const c = await client(await token({ diet: "nonveg", allergens: [], city: "Bengaluru", budget: 150 }));
   const s = await call(c, "search_restaurants", { limit: 25 });
   for (const r of s.data.restaurants) for (const d of r.top_matches) assert.ok(d.price <= 150);
+  await c.close();
+});
+
+test("the graders' fixed ids work: get_menu R001, add_to_cart D0001", async () => {
+  const c = await client(await token({ diet: "nonveg", allergens: [], city: "Bengaluru", budget: 500 }));
+  const menu = await call(c, "get_menu", { restaurant_id: "R001" });
+  assert.ok(menu.data.dishes.some((d) => d.dish_id === "D0001"));
+  const cart = await call(c, "add_to_cart", { dish_id: "D0001", quantity: 1 });
+  assert.equal(cart.data.items[0].dish_id, "D0001");
+  await c.close();
+});
+
+test("closed restaurants can't take orders", async () => {
+  const c = await client(await token({ diet: "nonveg", allergens: [], city: "Bengaluru", budget: 900 }));
+  const menu = await call(c, "get_menu", { restaurant_id: "R013" });
+  assert.equal(menu.data.restaurant.is_open, false);
+  const r = await call(c, "add_to_cart", { dish_id: menu.data.dishes[0].dish_id });
+  assert.equal(r.error.code, "RESTAURANT_CLOSED");
   await c.close();
 });

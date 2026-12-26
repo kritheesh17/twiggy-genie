@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createEvalUser } from "../lib/commerce.js";
 import { runGenieTurn } from "../lib/genie/agent.js";
 
-async function chat(turns, profile = { diet: "nonveg", allergens: [], city: "Bengaluru", budget: 5000 }, llm = null) {
+async function chat(turns, profile = { diet: "nonveg", allergens: [], city: "Hyderabad", budget: 5000 }, llm = null) {
   const { user } = await createEvalUser(profile);
   let state = {}, messages = [], out = [];
   for (const t of turns) {
@@ -22,7 +22,7 @@ test("never orders without a yes to a preview", async () => {
 });
 
 test("asks a second time above ₹2,000", async () => {
-  const r = await chat(["mutton biryani", "make it 6", "yes", "yes"]);
+  const r = await chat(["mutton biryani", "make it 12", "yes", "yes"]);
   assert.match(r[2].reply, /double-check/);
   assert.ok(!r[2].trace.some((t) => t.name === "place_order"));
   assert.ok(r[3].order, "placed after the second yes");
@@ -50,4 +50,15 @@ test("remembers the usual from past orders", async () => {
   assert.match(r[2].reply, /usual Mutton Biryani/);
   assert.match(r[3].reply, /Your usual: Mutton Biryani/);
   assert.ok(r[3].preview);
+});
+
+test("explains when the dish asked for isn't safe, and offers a safe one", async () => {
+  const [r] = await chat(["I want prawn curry"], { diet: "nonveg", allergens: ["shellfish"], city: "Chennai", budget: 800 });
+  assert.match(r.reply, /Prawn Curry contains shellfish/);
+  assert.ok(!r.trace.some((t) => t.name === "place_order"));
+});
+
+test("'under 300' caps the whole order, fees included", async () => {
+  const [r] = await chat(["something spicy under 300"], { diet: "veg", allergens: [], city: "Bengaluru", budget: 1000 });
+  assert.ok(r.preview && r.preview.total <= 300, `total ${r.preview?.total}`);
 });
