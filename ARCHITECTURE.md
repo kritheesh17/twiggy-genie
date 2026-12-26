@@ -69,7 +69,7 @@ Every query is scoped by `user_id`. Fetching someone else's order returns the sa
 
 **Guardrails run in the service layer, not the agent.** Diet and allergen checks run in search, menu, `add_to_cart`, `preview_order` and again in `place_order` (a profile can change in between). Requests can tighten a diet (a nonveg user asking for veg) but never loosen it. Allergen names are normalised with synonyms (groundnut → peanut, paneer → dairy).
 
-**Untrusted restaurant text.** Descriptions are sanitised when the catalogue loads: sentences that look like instructions are dropped and the restaurant is flagged. Genie also strips description fields before tool results reach the model, and the MCP server labels them `description_untrusted`.
+**Untrusted restaurant text.** Descriptions are sanitised when the catalogue loads: sentences that look like instructions are dropped and the restaurant is flagged. On top of that, no tool returns free-text descriptions at all, so a pattern the sanitiser misses still never reaches a model. Flagged listings carry a `safety_notice`. Ordering only needs structured fields (price, diet flags, allergens, spice, ETA), so nothing useful is lost.
 
 **Order lifecycle without a worker.** Placing an order writes a timeline (PLACED, ACCEPTED +1 min, PREPARING +3, OUT_FOR_DELIVERY + prep time, DELIVERED + travel time). Status is computed from the clock when read, so it advances on serverless hosting with no cron. `SIM_SPEED` compresses it for demos. Cancelling is allowed until PREPARING.
 

@@ -85,7 +85,8 @@ Password for all three: `twiggy-demo-2026`. You can also sign up, or use **Try a
 - **Allergens and diet**: checked in `search_restaurants`, `get_menu`, `add_to_cart`, and again in `preview_order` and `place_order`. A request can tighten a diet but never loosen the profile's. Allergen synonyms are normalised (groundnut → peanut, paneer → dairy).
 - **Confirmation**: `place_order` only accepts a confirmation id made by `preview_order` for this user and this exact cart, within 10 minutes, once. Genie's model is never given `place_order`: Genie places the order itself after the user says yes.
 - **Above ₹2,000**: Genie asks a second time, and the server requires `acknowledge_high_value=true`.
-- **Prompt injection**: restaurant and dish descriptions are untrusted. Sentences that look like instructions are removed when the catalogue loads, and Genie strips descriptions before tool results reach the model.
+- **Prompt injection**: restaurant and dish descriptions are untrusted, so free-text descriptions are never returned by the tools. Listings that tried to instruct an AI carry a `safety_notice` instead. Sentences that look like instructions are also stripped when the catalogue loads.
+- **Budget**: search never offers a single dish that costs more than the user's whole budget. A cart over budget shows a warning, and `place_order` needs `acknowledge_over_budget=true`.
 
 ## Evals
 

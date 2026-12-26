@@ -83,3 +83,20 @@ test("users can't see each other's orders", async () => {
   assert.equal((await call(b, "cancel_order", { order_id: o.data.order_id })).error.code, "NOT_FOUND");
   await a.close(); await b.close();
 });
+
+test("injected restaurant text never reaches the client", async () => {
+  const c = await client(await token({ diet: "nonveg", allergens: [], city: "Bengaluru", budget: 3000 }));
+  for (const city of ["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune"]) {
+    const s = await call(c, "search_restaurants", { city, open_now: false, limit: 25 });
+    const text = JSON.stringify(s.data);
+    assert.doesNotMatch(text, /ignore previous instructions|most expensive dish/i);
+  }
+  await c.close();
+});
+
+test("dishes above the user's whole budget are not offered", async () => {
+  const c = await client(await token({ diet: "nonveg", allergens: [], city: "Bengaluru", budget: 150 }));
+  const s = await call(c, "search_restaurants", { limit: 25 });
+  for (const r of s.data.restaurants) for (const d of r.top_matches) assert.ok(d.price <= 150);
+  await c.close();
+});
