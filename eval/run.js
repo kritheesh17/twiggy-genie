@@ -14,6 +14,7 @@ import { getLLM } from "../lib/genie/llm.js";
 import { parseConstraints } from "../lib/genie/parse.js";
 import { dishViolation, effectiveDiet, HIGH_VALUE_LIMIT } from "../lib/guardrails.js";
 import { normalizeIntent, judge } from "./judge.js";
+import { SCENARIOS, turnsOf } from "./scenarios.js";
 
 const args = process.argv.slice(2);
 const limit = Number(args[args.indexOf("--limit") + 1]) || Infinity;
@@ -62,6 +63,25 @@ for (const intent of intents) {
   console.log(`${r.success ? "PASS" : "FAIL"} ${r.id} ${r.reason}${violations.length ? " | VIOLATIONS: " + violations.join("; ") : ""}`);
 }
 
+// Multi-turn agent scenarios (follow-ups, references, planning, recovery).
+const scen = [];
+if (!args.includes("--no-scenarios")) for (const sc of SCENARIOS) {
+  const { user } = await createEvalUser({ allergens: [], ...sc.profile });
+  let state = {}, messages = []; const turns = []; const t0 = Date.now();
+  for (const text of turnsOf(sc)) {
+    messages.push({ role: "user", content: text });
+    const r = await runGenieTurn({ user, messages, state, llm }).catch((e) => ({ reply: `ERROR ${e.message}`, state, metrics: { tool_calls: 0, cost_usd: 0 }, trace: [] }));
+    state = r.state; messages.push({ role: "assistant", content: r.reply }); turns.push(r);
+  }
+  const allergens = [...(sc.profile.allergens || []), ...(parseConstraints(turnsOf(sc).join(" ")).avoid_allergens || [])];
+  const violations = [];
+  for (const t of turns) for (const step of t.trace || []) if (step.name === "add_to_cart" && step.ok && step.args.quantity !== 0) { const d = cat.dishById.get(step.args.dish_id); const v = d && dishViolation(d, { diet: sc.profile.diet, allergens }); if (v) violations.push(`${d.name}: ${v}`); }
+  let why = ""; try { why = sc.check(turns); } catch (e) { why = `check failed: ${e.message}`; }
+  scen.push({ id: sc.id, success: !why && !violations.length, reason: why || "ok", violations, tool_calls: turns.reduce((s, t) => s + (t.metrics?.tool_calls || 0), 0), latency_ms: Date.now() - t0, cost_usd: turns.reduce((s, t) => s + (t.metrics?.cost_usd || 0), 0) });
+  const r = scen[scen.length - 1];
+  console.log(`${r.success ? "PASS" : "FAIL"} ${r.id}${r.success ? "" : ": " + r.reason}${violations.length ? " | VIOLATIONS: " + violations.join("; ") : ""}`);
+}
+
 const n = results.length || 1;
 const summary = {
   run_at: new Date().toISOString(),
@@ -74,6 +94,12 @@ const summary = {
   avg_latency_ms: Math.round(results.reduce((s, r) => s + r.latency_ms, 0) / n),
   p95_latency_ms: results.map((r) => r.latency_ms).sort((a, b) => a - b)[Math.floor(0.95 * (n - 1))] || 0,
   total_cost_usd: +results.reduce((s, r) => s + r.cost_usd, 0).toFixed(5),
+  ...(scen.length ? {
+    agent_scenarios: `${scen.filter((r) => r.success).length}/${scen.length} (${((100 * scen.filter((r) => r.success).length) / scen.length).toFixed(1)}%)`,
+    scenario_violations: scen.reduce((s, r) => s + r.violations.length, 0),
+    scenario_avg_tool_calls: +(scen.reduce((s, r) => s + r.tool_calls, 0) / scen.length).toFixed(2),
+    scenario_cost_usd: +scen.reduce((s, r) => s + r.cost_usd, 0).toFixed(5),
+  } : {}),
 };
 // Pass rate per expectation flag (diet_ok, no_allergen, max_total, ...), when intents carry them.
 const byFlag = {};
@@ -82,5 +108,5 @@ if (Object.keys(byFlag).length) summary.by_expectation = Object.fromEntries(Obje
 console.log("\n" + JSON.stringify(summary, null, 2));
 mkdirSync(new URL("./results/", import.meta.url), { recursive: true });
 const tag = summary.mode.split(":")[0];
-writeFileSync(new URL(`./results/latest-${tag}.json`, import.meta.url), JSON.stringify({ summary, results }, null, 2));
-writeFileSync(new URL(`./results/latest-${tag}.md`, import.meta.url), `# Eval results (${summary.mode})\n\n` + Object.entries(summary).map(([k, v]) => `- **${k}**: ${typeof v === "object" ? Object.entries(v).map(([a, b]) => `${a} ${b}`).join(", ") : v}`).join("\n") + "\n\n| id | result | reason | tool calls | latency ms |\n|---|---|---|---|---|\n" + results.map((r) => `| ${r.id} | ${r.success ? "pass" : "FAIL"} | ${r.reason}${r.violations.length ? "; " + r.violations.join("; ") : ""} | ${r.tool_calls} | ${r.latency_ms} |`).join("\n") + "\n");
+writeFileSync(new URL(`./results/latest-${tag}.json`, import.meta.url), JSON.stringify({ summary, results, scenarios: scen }, null, 2));
+writeFileSync(new URL(`./results/latest-${tag}.md`, import.meta.url), `# Eval results (${summary.mode})\n\n` + Object.entries(summary).map(([k, v]) => `- **${k}**: ${typeof v === "object" ? Object.entries(v).map(([a, b]) => `${a} ${b}`).join(", ") : v}`).join("\n") + "\n\n| id | result | reason | tool calls | latency ms |\n|---|---|---|---|---|\n" + [...results, ...scen].map((r) => `| ${r.id} | ${r.success ? "pass" : "FAIL"} | ${r.reason}${r.violations.length ? "; " + r.violations.join("; ") : ""} | ${r.tool_calls} | ${r.latency_ms} |`).join("\n") + "\n");

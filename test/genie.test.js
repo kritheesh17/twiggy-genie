@@ -39,10 +39,12 @@ test("stated allergens stick for the conversation", async () => {
   for (const x of r) for (const t of x.trace) if (t.name === "add_to_cart") assert.ok(t.args.avoid_allergens.includes("peanut"));
 });
 
-test("asks one clarifying question when the request is vague", async () => {
+test("asks one clarifying question when the request is vague, with real options", async () => {
   const [r] = await chat(["I'm hungry"]);
   assert.match(r.reply, /\?$/);
-  assert.equal(r.trace.length, 0);
+  assert.ok(!r.trace.some((t) => t.name === "add_to_cart"), "builds no cart");
+  assert.ok(r.trace.every((t) => t.name === "search_restaurants"), "only looks things up");
+  assert.ok(r.state.options?.length >= 2, "offers real options");
 });
 
 test("remembers the usual from past orders", async () => {
@@ -61,4 +63,87 @@ test("explains when the dish asked for isn't safe, and offers a safe one", async
 test("'under 300' caps the whole order, fees included", async () => {
   const [r] = await chat(["something spicy under 300"], { diet: "veg", allergens: [], city: "Bengaluru", budget: 1000 });
   assert.ok(r.preview && r.preview.total <= 300, `total ${r.preview?.total}`);
+});
+
+// ---------- Agent behaviour: memory, comparison, planning ----------
+
+test("finds options, then answers follow-ups about them without searching again", async () => {
+  const r = await chat(["find me good biryani restaurants", "which one has the best rating?", "is it expensive?"]);
+  assert.ok(r[0].state.options.length >= 2, "shows a shortlist");
+  assert.ok(!r[0].preview, "doesn't build a cart for a 'find' request");
+  assert.equal(r[1].trace.length, 0, "compares from memory");
+  assert.match(r[1].reply, /best rating/);
+  const best = [...r[0].state.last_results].sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0))[0];
+  assert.match(r[1].reply, new RegExp(best.name));
+  assert.equal(r[2].trace.length, 0);
+  assert.match(r[2].reply, new RegExp(`${best.name}.*₹`), "'it' means the best-rated place");
+});
+
+test("'get me a large one' orders from the restaurant in focus, then 'make it two'", async () => {
+  const r = await chat(["find me good biryani restaurants", "which one has the best rating?", "okay, get me a large one", "make it two"]);
+  const focus = r[1].state.focus;
+  assert.ok(r[2].preview, "builds a cart");
+  assert.equal(r[2].preview.restaurant.restaurant_id, focus);
+  assert.ok(r[2].preview.items[0].name.includes("(Large)"));
+  assert.equal(r[3].preview.items[0].quantity, 2);
+  assert.ok(!r.some((x) => x.trace.some((t) => t.name === "place_order")));
+});
+
+test("picking an option by number builds that cart", async () => {
+  const r = await chat(["show me south indian places", "2"]);
+  const second = r[0].state.options[1];
+  assert.ok(r[1].preview);
+  assert.equal(r[1].preview.restaurant.restaurant_id, second.restaurant_id);
+});
+
+test("explains the pick and names a runner-up the user can switch to", async () => {
+  const r = await chat(["a chicken biryani", "the other one"]);
+  assert.match(r[0].reply, /I compared \d+ place/);
+  assert.match(r[0].reply, /Runner-up/);
+  assert.ok(r[1].preview);
+  assert.notEqual(r[1].preview.restaurant.restaurant_id, r[0].preview.restaurant.restaurant_id);
+});
+
+test("plans dinner for two with different diets under a budget", async () => {
+  const r = await chat(["I need dinner for two people. One vegetarian, one non-vegetarian. Keep the total below 800 and deliver as soon as possible.", "1", "yes"]);
+  const opt = r[0].state.options[0];
+  assert.ok(opt.items.length === 2, "one dish per person");
+  assert.ok(opt.meta.total <= 800);
+  const { loadCatalog } = await import("../lib/catalog.js");
+  const veg = loadCatalog().dishById.get(opt.items[0].dish_id);
+  assert.ok(veg.is_veg && !veg.contains_egg, "the vegetarian gets a veg dish");
+  assert.ok(r[1].preview.total <= 800);
+  assert.equal(r[1].preview.items.length, 2);
+  assert.ok(r[2].order, "placed after the yes");
+});
+
+test("spends a budget well: best meal for ₹500", async () => {
+  const [r] = await chat(["I have ₹500. Get me the best possible meal."]);
+  assert.ok(r.state.options.length >= 1);
+  for (const o of r.state.options) assert.ok(o.meta.total <= 500);
+});
+
+test("a closed restaurant gets open alternatives, not a dead end", async () => {
+  const { loadCatalog, isOpen } = await import("../lib/catalog.js");
+  const closed = loadCatalog().restaurants.find((x) => !isOpen(x) && x.city === "Hyderabad");
+  const [r] = await chat([`order from ${closed.name}`]);
+  assert.match(r.reply, /closed/);
+  assert.ok(!r.preview);
+  if (r.state.options?.length) assert.ok(r.state.options.every((o) => o.restaurant_id !== closed.id));
+});
+
+test("a veg user's group order never gets a non-veg dish", async () => {
+  const r = await chat(["dinner for two people, one vegetarian, one non-vegetarian, under 900"], { diet: "veg", allergens: [], city: "Hyderabad", budget: 2000 });
+  const { loadCatalog } = await import("../lib/catalog.js");
+  for (const o of r[0].state.options || []) for (const it of o.items) assert.ok(loadCatalog().dishById.get(it.dish_id).is_veg);
+});
+
+test("the LLM path gets working memory in its prompt", async () => {
+  let seen = "";
+  const fake = { provider: "fake", model: "fake", costOf: () => 0, chat: async ({ messages }) => { seen = messages[0].content; return { usage: {}, message: { role: "assistant", content: "Which one?" } }; } };
+  const { user } = await createEvalUser({ diet: "nonveg", allergens: [], city: "Hyderabad", budget: 5000 });
+  const first = await runGenieTurn({ user, messages: [{ role: "user", content: "find me biryani places" }], state: {}, llm: null });
+  await runGenieTurn({ user, messages: [{ role: "user", content: "find me biryani places" }, { role: "assistant", content: first.reply }, { role: "user", content: "which is best?" }], state: first.state, llm: fake });
+  assert.match(seen, /Working memory/);
+  assert.match(seen, new RegExp(first.state.last_results[0].name));
 });

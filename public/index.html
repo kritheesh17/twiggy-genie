@@ -34,10 +34,11 @@
 
 <main id="app" class="app hidden">
   <section class="chat card">
+    <div class="chat-head"><div><b>Genie</b> <span class="muted small">compares what's open near you, then asks before it orders</span></div><button id="newChat" type="button" class="small">New chat</button></div>
     <div id="log" class="log" aria-live="polite"></div>
     <div class="chips" id="chips"></div>
     <form id="chatForm" class="composer">
-      <input id="msg" autocomplete="off" placeholder="e.g. something spicy under ₹300 in 30 minutes, no peanuts" aria-label="Message Genie">
+      <input id="msg" autocomplete="off" placeholder="Ask like you would a friend: something spicy, not too expensive" aria-label="Message Genie">
       <button class="primary" id="send">Send</button>
     </form>
   </section>

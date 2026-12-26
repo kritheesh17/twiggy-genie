@@ -46,3 +46,34 @@ h2 { font-size:15px; margin:0 0 8px; } h2.inline { display:inline; }
 .order:last-child { border:0; }
 pre { background:#f7f2ee; padding:8px; border-radius:8px; overflow:auto; }
 summary { cursor:pointer; }
+
+/* Agent experience */
+.chat-head { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:10px 16px; border-bottom:1px solid var(--line); }
+.chat-head button { padding:5px 10px; }
+.msg p { margin:0 0 6px; } .msg p:last-child { margin:0; } .msg ol { margin:4px 0 6px; padding-left:20px; } .msg { white-space:normal; }
+.turn { align-self:flex-start; max-width:82%; display:flex; flex-direction:column; gap:4px; }
+.phases { display:flex; flex-wrap:wrap; gap:4px; }
+.phase { font-size:11px; padding:2px 8px; border-radius:99px; background:#f3ece6; color:var(--muted); }
+.phase::before { content:"✓ "; color:var(--ok); }
+.phase.now { background:#fff0e5; color:var(--brand); }
+.phase.now::before { content:"● "; color:var(--brand); animation:pulse 1s infinite; }
+@keyframes pulse { 50% { opacity:.2; } }
+.steps { font-size:12px; color:var(--muted); }
+.steps summary { list-style:none; } .steps summary::before { content:"▸ "; } .steps[open] summary::before { content:"▾ "; }
+.steps ol { margin:4px 0; padding-left:18px; } .steps li.bad { color:var(--bad); }
+.options { align-self:flex-start; display:grid; grid-template-columns:repeat(auto-fill, minmax(200px, 1fr)); gap:8px; width:min(100%, 680px); }
+.opt, .preview { background:#fff; border:1px solid var(--line); border-radius:12px; padding:10px 12px; display:flex; flex-direction:column; gap:4px; }
+.opt button { margin-top:auto; align-self:flex-start; padding:5px 12px; }
+.opt-head { display:flex; justify-content:space-between; gap:6px; align-items:baseline; }
+.preview { align-self:flex-start; width:min(100%, 380px); border-color:#ffd9c2; }
+.preview .row { display:flex; gap:8px; margin-top:6px; }
+.tag { font-size:10px; padding:0 6px; border-radius:99px; background:#eef7f0; color:var(--ok); }
+button[data-send]:disabled { opacity:.45; cursor:default; }
+@media (max-width:600px) {
+  .app { margin:8px auto; padding:0 8px; gap:8px; }
+  .chat { height:calc(100vh - 80px); }
+  .msg, .turn { max-width:94%; }
+  .chips { flex-wrap:nowrap; overflow-x:auto; }
+  .chips button { white-space:nowrap; }
+  .top { padding:10px 12px; } .who { font-size:11px; }
+}

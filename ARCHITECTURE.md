@@ -38,8 +38,16 @@ flowchart LR
 **A user orders through Genie**
 
 1. The browser sends the conversation and Genie's small state object to `POST /api/chat`.
-2. If a preview is waiting and the user said yes, Genie places the order itself, in code. Otherwise the LLM plans with seven tools (everything except `place_order`).
-3. Tool calls, tool results, cart updates and the reply stream back as server-sent events, so the UI shows each step as it happens.
+2. If a preview is waiting and the user said yes, Genie places the order itself, in code. Otherwise the LLM plans with seven tools (everything except `place_order`), or the rule-based planner runs when no model key is set.
+3. Tool calls, tool results, the current phase (understanding, comparing, cart, preview, waiting for your yes, placing, tracking), option cards, the preview, cart updates and the reply stream back as server-sent events, so the UI shows each step as it happens.
+
+**How Genie reasons across turns** (`lib/genie/skills.js`)
+
+- **Working memory.** Every search Genie runs is kept in its state as a short list: restaurant, rating, the dish's own delivery time, price, and the best matching dishes. The restaurant being discussed is the *focus*, and options Genie offered are kept until the next turn.
+- **Reference resolution.** "Which one has the best rating?", "the fastest", "the second one", a restaurant name, "it" and "that one" are resolved against that memory, so a follow-up needs no new search. "Get me a large one" orders at the focus, keeping the dish they were looking at, in that size, or says that size isn't offered.
+- **Comparison.** Options are ranked on rating, delivery time and fit to budget ("not too expensive" switches to rating per rupee). Every reason Genie gives ("best rated", "fastest", "best value") is computed from those fields, and only when it is uniquely true.
+- **Planning.** Group orders call `get_menu` once per person with that person's diet, so the service layer still enforces each diet, then look for one restaurant that serves everyone within the total. Budget meals try one- and two-dish meals within the amount, fees included.
+- The LLM path gets the same memory in its system prompt, plus rules for comparing, planning and recovering. The rule planner is the fallback when no key is set, so both paths share tools, guardrails and memory.
 
 ## Data model
 
@@ -84,3 +92,7 @@ Every query is scoped by `user_id`. Fetching someone else's order returns the sa
 **"Under ₹300" means the whole order.** Users think in what they pay, so price limits from chat become `max_total`, which search checks as price × quantity + delivery + 5% tax. `max_price` (per dish) stays for MCP clients that want it.
 
 **Catalogue in files, not the database.** 120 restaurants and 3,000 dishes fit in memory, load in milliseconds, and are read-only, so they ship with the deployment. Only user data goes to Postgres.
+
+**Why one agent with skills, not several agents.** The job is one ordering conversation against eight tools. A planner with small, testable skills (memory, comparison, group and budget planning) is enough, keeps every step on the same guardrailed tools, and costs nothing extra per turn. Several agents would add model calls and hand-offs without adding safety.
+
+**Conversation history in the browser.** The chat and Genie's state are kept in the browser's local storage, per account, so a reload doesn't lose the conversation. The server stays stateless; carts, orders and confirmations stay server-side, so nothing a browser stores can place an order.

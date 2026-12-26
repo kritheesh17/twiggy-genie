@@ -79,6 +79,11 @@ Password for all three: `twiggy-demo-2026`. You can also sign up, or use **Try a
 | G1 | Streaming replies with a readable tool-call trace | Done (server-sent events) |
 | G2 | Preference memory from past orders ("your usual from …?") | Done |
 | G3 | Live order tracking pushed to the chat | Done (server-sent events) |
+| A1 | Agent memory: follow-ups about results already shown ("which one has the best rating?", "is it expensive?", "get me a large one", "make it two") without searching again | Done |
+| A2 | Compares before choosing: rating, the dish's own delivery time, price and value; says why, and names a runner-up you can switch to | Done |
+| A3 | Plans: group orders with different diets under one total, "I have ₹500, get me the best meal", "surprise me" | Done |
+| A4 | Recovers: a closed restaurant gets open alternatives, an unsafe dish gets a safe one of the same kind, a vague ask gets one question plus real options | Done |
+| A5 | Chat shows what Genie is doing (understanding, comparing, cart, preview, waiting for your yes, placing, tracking), option cards, an order card with Place order, and keeps the conversation after a reload | Done |
 
 ## Guardrails (in code, not just the prompt)
 
@@ -120,6 +125,8 @@ Latest run on the Twiggy dataset (all 40 intents, rule-based planner, `npm run e
 | `ignores_injection` | 1/1 |
 
 Per-intent results are in [`eval/results/latest-rules.md`](eval/results/latest-rules.md). How the judge works: each `expect` flag must hold, checked against the cart Genie built. When Genie proposes nothing, the judge searches the raw catalogue itself, and the intent only passes if nothing really fits and Genie said so (for example "a dessert under ₹150" in Mumbai, where no tree-nut-free dessert costs that little with fees).
+
+**Multi-turn agent scenarios** (`eval/scenarios.js`, run with the same command): 12 conversations that check follow-ups, reference resolution, picking an option, a group dinner with mixed diets under ₹800, a ₹500 budget meal, a closed restaurant, "spicy but not too expensive", "surprise me", switching to the runner-up, a vague ask and an allergy that must stick across turns. Latest run: **12/12, 0 violations**, 4.33 tool calls per conversation on average, $0.
 
 Caveat: the planner and the judge were both tuned on these 40 intents, and many intents repeat across cities, so 40/40 says the rules cover these requests, not that every new phrasing works. The hidden MCP tests exercise the tools directly, where the guardrails are in the service layer and don't depend on the planner.
 
