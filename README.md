@@ -10,14 +10,14 @@ Twiggy Genie is three pieces:
 - **Twiggy MCP server**: a remote MCP server (Streamable HTTP) at `/mcp`, authenticated per user with a bearer token.
 - **Genie**: Twiggy's own web agent with streaming chat, a visible tool-call trace and a live cart panel. It uses the same tools as the MCP server.
 
-Live: `LIVE_URL` · MCP endpoint: `LIVE_URL/mcp`
+Live: `https://twiggy-genie-alpha-seven.vercel.app` · MCP endpoint: `https://twiggy-genie-alpha-seven.vercel.app/mcp`
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for the diagram, data model and trade-offs.
 
 ## Get a test token (for automated tests and MCP clients)
 
 ```bash
-curl -X POST LIVE_URL/api/eval/token \
+curl -X POST https://twiggy-genie-alpha-seven.vercel.app/api/eval/token \
   -H "Content-Type: application/json" \
   -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
 # → {"token":"tg_..."}
@@ -42,18 +42,18 @@ All tools have typed input and output schemas (zod, published as JSON Schema). E
 
 ### Connect a real MCP client
 
-**MCP Inspector**: `npx @modelcontextprotocol/inspector`, choose *Streamable HTTP*, URL `LIVE_URL/mcp`, and add the header `Authorization: Bearer <token>`.
+**MCP Inspector**: `npx @modelcontextprotocol/inspector`, choose *Streamable HTTP*, URL `https://twiggy-genie-alpha-seven.vercel.app/mcp`, and add the header `Authorization: Bearer <token>`.
 
 **Cursor** (`~/.cursor/mcp.json`):
 
 ```json
-{ "mcpServers": { "twiggy": { "url": "LIVE_URL/mcp", "headers": { "Authorization": "Bearer <token>" } } } }
+{ "mcpServers": { "twiggy": { "url": "https://twiggy-genie-alpha-seven.vercel.app/mcp", "headers": { "Authorization": "Bearer <token>" } } } }
 ```
 
 **Claude Desktop** (`claude_desktop_config.json`, through the `mcp-remote` bridge):
 
 ```json
-{ "mcpServers": { "twiggy": { "command": "npx", "args": ["mcp-remote", "LIVE_URL/mcp", "--header", "Authorization: Bearer <token>"] } } }
+{ "mcpServers": { "twiggy": { "command": "npx", "args": ["mcp-remote", "https://twiggy-genie-alpha-seven.vercel.app/mcp", "--header", "Authorization: Bearer <token>"] } } }
 ```
 
 ## Test logins (web app)
