@@ -147,3 +147,10 @@ test("the LLM path gets working memory in its prompt", async () => {
   assert.match(seen, /Working memory/);
   assert.match(seen, new RegExp(first.state.last_results[0].name));
 });
+
+test("a new pick starts a new cart, even at the same restaurant", async () => {
+  const r = await chat(["find me good biryani restaurants", "1", "make it two", "I need dinner for two people. One vegetarian, one non-vegetarian, under 800", "1"]);
+  const opt = r[3].state.options[0];
+  assert.deepEqual(r[4].preview.items.map((i) => i.dish_id).sort(), opt.items.map((i) => i.dish_id).sort(), "only the picked dishes are in the cart");
+  assert.ok(r[4].preview.total <= 800);
+});
