@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Twiggy Genie</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="logo">T</span> Twiggy <b>Genie</b></div>
+  <div id="who" class="who"></div>
+</header>
+
+<section id="auth" class="auth card hidden">
+  <h1>Order food by just asking</h1>
+  <p class="muted">Genie finds dishes that fit your diet, allergies and budget, shows you the cart, and orders only when you say yes.</p>
+  <div class="tabs"><button data-tab="login" class="active">Log in</button><button data-tab="signup">Sign up</button></div>
+  <form id="loginForm">
+    <label>Email <input name="email" type="email" required autocomplete="username"></label>
+    <label>Password <input name="password" type="password" required autocomplete="current-password"></label>
+    <button class="primary">Log in</button>
+  </form>
+  <form id="signupForm" class="hidden">
+    <label>Name <input name="name" required></label>
+    <label>Email <input name="email" type="email" required autocomplete="username"></label>
+    <label>Password (8+ characters) <input name="password" type="password" minlength="8" required autocomplete="new-password"></label>
+    <fieldset id="signupProfile"></fieldset>
+    <button class="primary">Create account</button>
+  </form>
+  <p class="muted small">Just looking? <a href="#" id="demo">Try a demo account</a></p>
+  <p id="authError" class="error"></p>
+</section>
+
+<main id="app" class="app hidden">
+  <section class="chat card">
+    <div id="log" class="log" aria-live="polite"></div>
+    <div class="chips" id="chips"></div>
+    <form id="chatForm" class="composer">
+      <input id="msg" autocomplete="off" placeholder="e.g. something spicy under ₹300 in 30 minutes, no peanuts" aria-label="Message Genie">
+      <button class="primary" id="send">Send</button>
+    </form>
+  </section>
+  <aside class="side">
+    <section class="card">
+      <h2>Cart</h2>
+      <div id="cart" class="muted">Your cart is empty.</div>
+    </section>
+    <section class="card">
+      <h2>Orders</h2>
+      <div id="orders" class="muted">No orders yet.</div>
+    </section>
+    <section class="card">
+      <details><summary><h2 class="inline">Profile</h2></summary>
+        <form id="profileForm"><fieldset id="editProfile"></fieldset><button>Save profile</button></form>
+      </details>
+    </section>
+    <section class="card">
+      <details><summary><h2 class="inline">Use Twiggy from any MCP client</h2></summary>
+        <p class="small">Endpoint: <code id="mcpUrl"></code></p>
+        <p class="small">Your token works as the bearer token. Example for Cursor (<code>~/.cursor/mcp.json</code>):</p>
+        <pre id="mcpConfig" class="small"></pre>
+        <button id="copyToken" type="button">Copy my token</button>
+      </details>
+    </section>
+  </aside>
+</main>
+<script type="module" src="/app.js"></script>
+</body>
+</html>
