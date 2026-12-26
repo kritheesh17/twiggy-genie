@@ -1,0 +1,29 @@
+{
+  "name": "twiggy-genie",
+  "version": "1.0.0",
+  "description": "Twiggy Genie: order food from any AI assistant over MCP",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.js",
+    "eval": "node eval/run.js",
+    "seed": "node scripts/make-sample-data.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kritheesh17/twiggy-genie.git"
+  },
+  "bugs": {
+    "url": "https://github.com/kritheesh17/twiggy-genie/issues"
+  },
+  "homepage": "https://github.com/kritheesh17/twiggy-genie#readme",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "pg": "^8.23.1",
+    "zod": "^4.6.7"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "private": true
+}
