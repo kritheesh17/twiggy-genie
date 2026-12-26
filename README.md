@@ -77,8 +77,8 @@ Password for all three: `twiggy-demo-2026`. You can also sign up, or use **Try a
 | M5 | Guardrails in code: allergens, diet, ask again above ₹2,000, ignore injected restaurant text | Done |
 | M6 | Eval script over the sample intents with success, violations, tool calls, latency, cost | Done (results below) |
 | G1 | Streaming replies with a readable tool-call trace | Done (server-sent events) |
+| G2 | Preference memory from past orders ("your usual from …?") | Done |
 | G3 | Live order tracking pushed to the chat | Done (server-sent events) |
-| G2 | Preference memory from past orders | Not done |
 
 ## Guardrails (in code, not just the prompt)
 

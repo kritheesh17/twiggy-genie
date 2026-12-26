@@ -44,3 +44,10 @@ test("asks one clarifying question when the request is vague", async () => {
   assert.match(r.reply, /\?$/);
   assert.equal(r.trace.length, 0);
 });
+
+test("remembers the usual from past orders", async () => {
+  const r = await chat(["mutton biryani", "yes", "I'm hungry", "the usual please"]);
+  assert.match(r[2].reply, /usual Mutton Biryani/);
+  assert.match(r[3].reply, /Your usual: Mutton Biryani/);
+  assert.ok(r[3].preview);
+});
